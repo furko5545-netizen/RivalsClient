@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.CloudStatus;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -19,6 +20,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -26,7 +28,9 @@ import net.minecraft.world.item.ItemStack;
 
 public class Rivals implements ClientModInitializer {
     static final String[] NAMES = {"Fullbright", "Otomatik Koşma", "Zoom (C tuşu)", "FPS", "Koordinat", "Yön",
-        "Ping", "Saat", "Tuş Göstergesi", "CPS", "Zırh Göstergesi", "Efekt Süreleri", "Eldeki Eşya", "Arka Plan"};
+        "Ping", "Saat", "Tuş Göstergesi", "CPS", "Zırh Göstergesi", "Efekt Süreleri", "Eldeki Eşya", "Arka Plan",
+        "FPS Boost", "RAM", "Hız", "Oyun Günü"};
+    static final Properties OLD = new Properties();
     static final boolean[] ON = new boolean[NAMES.length];
     static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("rivalsclient.properties");
     private KeyMapping zoom;
@@ -43,8 +47,18 @@ public class Rivals implements ClientModInitializer {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("rivalsclient", "hud"), (g, delta) -> hud(g));
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (screen instanceof PauseScreen) {
-                Screens.getWidgets(screen).add(Button.builder(Component.literal("§cRivals Client"),
-                    b -> client.gui.setScreen(new RivalsScreen(screen))).bounds(8, 8, 110, 20).build());
+                var widgets = Screens.getWidgets(screen);
+                int x = w / 2 - 102, y = h / 4 + 8, width = 204, top = Integer.MAX_VALUE;
+                for (var widget : widgets) {
+                    if (widget instanceof Button && widget.getWidth() >= 200 && widget.getY() < top) {
+                        top = widget.getY();
+                        x = widget.getX();
+                        y = top;
+                        width = widget.getWidth();
+                    }
+                }
+                widgets.add(Button.builder(Component.literal("§c§lRivals"),
+                    btn -> client.gui.setScreen(new RivalsScreen(screen))).bounds(x, y - 24, width, 20).build());
             }
         });
     }
@@ -89,6 +103,12 @@ public class Rivals implements ClientModInitializer {
             int s = e.getDuration() / 20;
             lines.add(e.getEffect().value().getDisplayName().getString() + String.format(" %d:%02d", s / 60, s % 60));
         }
+        if (ON[15]) {
+            Runtime r = Runtime.getRuntime();
+            lines.add("RAM: " + (r.totalMemory() - r.freeMemory()) / 1048576 + " / " + r.maxMemory() / 1048576 + " MB");
+        }
+        if (ON[16]) lines.add(String.format("Hız: %.1f blok/sn", Math.hypot(p.getX() - p.xo, p.getZ() - p.zo) * 20));
+        if (ON[17]) lines.add("Gün: " + p.level().getGameTime() / 24000);
         int y = 4;
         for (String s : lines) {
             if (ON[13]) g.fill(2, y - 2, 8 + mc.font.width(s), y + 10, 0x90000000);
@@ -126,14 +146,54 @@ public class Rivals implements ClientModInitializer {
         g.text(font, s, x + (w - font.width(s)) / 2, y + 6, 0xFFFFFFFF);
     }
 
+    static void boost(boolean on) {
+        var o = Minecraft.getInstance().options;
+        if (on) {
+            OLD.setProperty("rd", String.valueOf(o.renderDistance().get()));
+            OLD.setProperty("sd", String.valueOf(o.simulationDistance().get()));
+            OLD.setProperty("ed", String.valueOf(o.entityDistanceScaling().get()));
+            OLD.setProperty("es", String.valueOf(o.entityShadows().get()));
+            OLD.setProperty("vs", String.valueOf(o.enableVsync().get()));
+            OLD.setProperty("fl", String.valueOf(o.framerateLimit().get()));
+            OLD.setProperty("ao", String.valueOf(o.ambientOcclusion().get()));
+            OLD.setProperty("bb", String.valueOf(o.biomeBlendRadius().get()));
+            OLD.setProperty("cl", o.cloudStatus().get().name());
+            OLD.setProperty("pa", o.particles().get().name());
+            o.renderDistance().set(Math.min(o.renderDistance().get(), 6));
+            o.simulationDistance().set(5);
+            o.entityDistanceScaling().set(0.5);
+            o.entityShadows().set(false);
+            o.enableVsync().set(false);
+            o.framerateLimit().set(260);
+            o.ambientOcclusion().set(false);
+            o.biomeBlendRadius().set(0);
+            o.cloudStatus().set(CloudStatus.OFF);
+            o.particles().set(ParticleStatus.MINIMAL);
+        } else if (OLD.containsKey("rd")) {
+            o.renderDistance().set(Integer.parseInt(OLD.getProperty("rd")));
+            o.simulationDistance().set(Integer.parseInt(OLD.getProperty("sd")));
+            o.entityDistanceScaling().set(Double.parseDouble(OLD.getProperty("ed")));
+            o.entityShadows().set(Boolean.parseBoolean(OLD.getProperty("es")));
+            o.enableVsync().set(Boolean.parseBoolean(OLD.getProperty("vs")));
+            o.framerateLimit().set(Integer.parseInt(OLD.getProperty("fl")));
+            o.ambientOcclusion().set(Boolean.parseBoolean(OLD.getProperty("ao")));
+            o.biomeBlendRadius().set(Integer.parseInt(OLD.getProperty("bb")));
+            o.cloudStatus().set(CloudStatus.valueOf(OLD.getProperty("cl")));
+            o.particles().set(ParticleStatus.valueOf(OLD.getProperty("pa")));
+        }
+        o.save();
+    }
+
     static void load() {
         Properties pr = new Properties();
         try (InputStream in = Files.newInputStream(FILE)) { pr.load(in); } catch (IOException ignored) { }
+        OLD.putAll(pr);
         for (int i = 0; i < ON.length; i++) ON[i] = Boolean.parseBoolean(pr.getProperty("o" + i, "false"));
     }
 
     static void save() {
         Properties pr = new Properties();
+        pr.putAll(OLD);
         for (int i = 0; i < ON.length; i++) pr.setProperty("o" + i, String.valueOf(ON[i]));
         try (OutputStream out = Files.newOutputStream(FILE)) { pr.store(out, "Rivals Client"); } catch (IOException ignored) { }
     }

@@ -19,11 +19,12 @@ public class RivalsScreen extends Screen {
             addRenderableWidget(Button.builder(label(n), b -> {
                 Rivals.ON[n] = !Rivals.ON[n];
                 b.setMessage(label(n));
+                if (n == 14) Rivals.boost(Rivals.ON[n]);
                 Rivals.save();
-            }).bounds(width / 2 - 154 + (i % 2) * 158, 20 + (i / 2) * 23, 150, 20).build());
+            }).bounds(width / 2 - 199 + (i % 3) * 134, 20 + (i / 3) * 23, 130, 20).build());
         }
         addRenderableWidget(Button.builder(Component.literal("Geri"), b -> onClose())
-            .bounds(width / 2 - 75, 20 + 7 * 23 + 6, 150, 20).build());
+            .bounds(width / 2 - 75, 20 + 6 * 23 + 6, 150, 20).build());
     }
 
     private static Component label(int i) {
